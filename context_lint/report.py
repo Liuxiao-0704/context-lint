@@ -1,4 +1,4 @@
-"""Output formatters: table (terminal), json, markdown."""
+"""Output formatters: table (terminal), json, markdown. Bilingual via i18n."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 from typing import Sequence
 
 from .analyzer import FileReport
+from .i18n import t
 
 SEV_ICON = {"error": "X", "warning": "!", "info": "i"}
 
@@ -15,31 +16,37 @@ def _bar(score: int) -> str:
     return "#" * filled + "." * (10 - filled)
 
 
-def render_table(reports: Sequence[FileReport]) -> str:
+def _msg(f, lang: str) -> str:
+    """Resolve a finding message in the requested language."""
+    return t(f.template, lang, **f.params) if f.params else t(f.template, lang)
+
+
+def render_table(reports: Sequence[FileReport], lang: str = "zh") -> str:
     lines: list[str] = []
-    lines.append("context-lint report")
+    lines.append(t("report_title", lang))
     lines.append("=" * 68)
     for r in reports:
         lines.append(f"\n{r.path}")
-        lines.append(
-            f"  {r.lines} lines | {r.chars} chars | ~{r.tokens} tokens | "
-            f"{r.rules} rules | score {r.score}/100 [{_bar(r.score)}]"
-        )
+        m = t("metrics", lang, lines=r.lines, chars=r.chars,
+              tokens=r.tokens, rules=r.rules, score=r.score)
+        lines.append(f"  {m} [{_bar(r.score)}]")
         if not r.findings:
-            lines.append("  OK - no issues found")
+            lines.append(f"  {t('no_issues', lang)}")
             continue
         for f in r.findings:
             icon = SEV_ICON.get(f.severity, "?")
-            lines.append(f"  [{icon}] L{f.line} {f.kind}: {f.message}")
+            kind = t(f"kind_{f.kind}", lang)
+            lines.append(f"  [{icon}] L{f.line} {kind}: {_msg(f, lang)}")
     total_err = sum(r.count("error") for r in reports)
     total_warn = sum(r.count("warning") for r in reports)
     lines.append("")
     lines.append("-" * 68)
-    lines.append(f"TOTAL: {len(reports)} file(s), {total_err} error, {total_warn} warning")
+    lines.append(t("total", lang, files=len(reports),
+                   errors=total_err, warnings=total_warn))
     return "\n".join(lines)
 
 
-def render_json(reports: Sequence[FileReport]) -> str:
+def render_json(reports: Sequence[FileReport], lang: str = "zh") -> str:
     payload = {
         "tool": "context-lint",
         "summary": {
@@ -52,8 +59,8 @@ def render_json(reports: Sequence[FileReport]) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
-def render_md(reports: Sequence[FileReport]) -> str:
-    out: list[str] = ["# context-lint report", ""]
+def render_md(reports: Sequence[FileReport], lang: str = "zh") -> str:
+    out: list[str] = [f"# {t('report_title', lang)}", ""]
     out.append("| File | Lines | Tokens | Rules | Score | Errors | Warnings |")
     out.append("|------|-------|--------|-------|-------|--------|----------|")
     for r in reports:
@@ -66,20 +73,17 @@ def render_md(reports: Sequence[FileReport]) -> str:
         out.append(f"## {r.path}")
         out.append("")
         if not r.findings:
-            out.append("No issues found.")
+            out.append(t("no_issues", lang))
         else:
             out.append("| Line | Severity | Kind | Message |")
             out.append("|------|----------|------|---------|")
             for f in r.findings:
-                msg = f.message.replace("|", "\\|")
+                msg = _msg(f, lang).replace("|", "\\|")
                 out.append(f"| {f.line} | {f.severity} | {f.kind} | {msg} |")
         out.append("")
     return "\n".join(out)
 
 
-def render(reports: Sequence[FileReport], fmt: str) -> str:
-    return {
-        "table": render_table,
-        "json": render_json,
-        "md": render_md,
-    }[fmt](reports)
+def render(reports: Sequence[FileReport], fmt: str, lang: str = "zh") -> str:
+    fn = {"table": render_table, "json": render_json, "md": render_md}[fmt]
+    return fn(reports, lang)
