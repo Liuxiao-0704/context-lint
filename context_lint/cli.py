@@ -7,6 +7,7 @@ import sys
 
 from . import __version__
 from .analyzer import analyze
+from .config import load_config
 from .report import render
 
 
@@ -24,6 +25,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="max estimated tokens per file before flagging over_budget")
     p.add_argument("-f", "--format", choices=["table", "json", "md"], default="table",
                    help="output format (default: table)")
+    p.add_argument("--lang", choices=["zh", "en"], default="zh",
+                   help="message language (default: zh)")
+    p.add_argument("--no-config", action="store_true",
+                   help="ignore .contextlintrc config files")
     p.add_argument("--strict", action="store_true",
                    help="exit 1 if any error-level finding exists")
     p.add_argument("-v", "--version", action="version", version=f"context-lint {__version__}")
@@ -32,13 +37,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    cfg = {} if args.no_config else load_config()
+    budget = args.budget if args.budget is not None else cfg.get("budget")
     reports = analyze(
         args.paths,
         recursive=args.recursive,
         only_instructions=args.only_instructions,
-        budget=args.budget,
+        budget=budget,
+        config=cfg,
     )
-    sys.stdout.write(render(reports, args.format))
+    sys.stdout.write(render(reports, args.format, args.lang))
     sys.stdout.write("\n")
     if args.strict and any(r.count("error") for r in reports):
         return 1
