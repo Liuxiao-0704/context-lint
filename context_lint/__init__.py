@@ -5,5 +5,5 @@ token budgets, duplicate rules, contradictory directives, weak language and
 leftover placeholders. Standard library only.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["analyzer", "report", "cli"]
