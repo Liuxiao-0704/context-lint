@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>context-lint — 给 AI 指令文件做体检</title>
+<meta name="description" content="Zero-dependency CLI that lints AI agent instruction files for token bloat, duplicate rules, contradictions and placeholders.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#30363d;
+    --ink:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent2:#3fb950;
+    --err:#f85149; --warn:#d29922; --code:#0b0f14;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.65;font-size:15px}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:960px;margin:0 auto;padding:0 20px}
+  header{border-bottom:1px solid var(--line);padding:18px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent2);box-shadow:0 0 12px var(--accent2)}
+  nav{float:right;font-size:14px}
+  nav a{margin-left:20px;color:var(--muted)}
+  .hero{padding:70px 0 50px;text-align:center}
+  .hero h1{font-size:44px;margin:0 0 12px;letter-spacing:-1px}
+  .hero h1 code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent)}
+  .hero p{font-size:18px;color:var(--muted);max-width:640px;margin:0 auto 28px}
+  .btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .btn{display:inline-block;padding:11px 20px;border-radius:8px;font-weight:600;font-size:14px}
+  .btn.primary{background:var(--accent);color:#06121f}
+  .btn.primary:hover{background:#79b8ff;text-decoration:none}
+  .btn.ghost{border:1px solid var(--line);color:var(--ink)}
+  .btn.ghost:hover{border-color:var(--muted);text-decoration:none}
+  .cmd{display:inline-block;background:var(--code);border:1px solid var(--line);border-radius:8px;
+    padding:10px 16px;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--accent2);margin-top:18px}
+  section{padding:44px 0;border-top:1px solid var(--line)}
+  h2{font-size:26px;margin:0 0 8px;letter-spacing:-.5px}
+  .sub{color:var(--muted);margin:0 0 26px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+  .card h3{margin:0 0 8px;font-size:16px}
+  .card p{margin:0;color:var(--muted);font-size:14px}
+  .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;margin-bottom:10px}
+  .badge.err{background:rgba(248,81,73,.15);color:var(--err)}
+  .badge.warn{background:rgba(210,153,34,.15);color:var(--warn)}
+  /* demo */
+  .demo{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .demo-bar{display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--panel2);border-bottom:1px solid var(--line)}
+  .demo-bar span{color:var(--muted);font-size:13px;margin-left:6px}
+  .demo-body{display:grid;grid-template-columns:1fr 1fr}
+  @media(max-width:720px){.demo-body{grid-template-columns:1fr}}
+  .pane{padding:16px}
+  .pane + .pane{border-left:1px solid var(--line)}
+  @media(max-width:720px){.pane + .pane{border-left:none;border-top:1px solid var(--line)}}
+  .pane label{display:block;font-size:12px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
+  textarea{width:100%;height:260px;background:var(--code);color:var(--ink);border:1px solid var(--line);
+    border-radius:8px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6;resize:vertical}
+  textarea:focus{outline:none;border-color:var(--accent)}
+  .run{width:100%;margin-top:12px;padding:10px;background:var(--accent);color:#06121f;border:none;
+    border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}
+  .run:hover{background:#79b8ff}
+  .out{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;
+    font-family:ui-monospace,Consolas,monospace;font-size:12px;min-height:260px;white-space:pre-wrap;word-break:break-word}
+  .score{font-size:13px;margin-bottom:10px;color:var(--muted)}
+  .score b{font-size:22px;color:var(--ink)}
+  .f-error{color:var(--err)} .f-warn{color:var(--warn)} .f-ok{color:var(--accent2)}
+  .matrix{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:720px){.matrix{grid-template-columns:1fr}}
+  .tool{background:linear-gradient(135deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:12px;padding:24px}
+  .tool h3{margin:0 0 4px;font-family:ui-monospace,Consolas,monospace;color:var(--accent)}
+  .tool .tag{font-size:12px;color:var(--muted)}
+  .tool ul{padding-left:18px;color:var(--muted);font-size:14px}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;font-size:12.5px}
+  pre code{font-family:ui-monospace,Consolas,monospace;color:var(--accent2)}
+  .sponsor{text-align:center;background:var(--panel);border:1px dashed var(--line);border-radius:12px;padding:32px}
+  footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:13px;text-align:center}
+  .mono{font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand"><span class="dot"></span> context-lint</div>
+    <nav><a href="#demo">在线试用</a><a href="#tools">工具矩阵</a><a href="#install">安装</a><a href="#sponsor">支持</a></nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <h1>你写给 AI 的说明书，<br><code>合格吗？</code></h1>
+    <p>给 CLAUDE.md / AGENTS.md / SKILL.md 做体检。查出自相矛盾、重复、模棱两可的规则和残留占位符——每一次 AI 调用都在为这些垃圾付费。</p>
+    <div class="btns">
+      <a class="btn primary" href="#demo">在线免费试用 →</a>
+      <a class="btn ghost" href="https://github.com/Liuxiao-0704/context-lint">GitHub 仓库</a>
+    </div>
+    <div class="cmd">git clone https://github.com/Liuxiao-0704/context-lint.git</div>
+  </div>
+
+  <section id="why">
+    <h2>为什么需要它</h2>
+    <p class="sub">指令文件越写越长，没人回头检查。问题是悄悄积累的。</p>
+    <div class="grid">
+      <div class="card"><span class="badge err">真金白银</span><h3>Token 就是钱</h3><p>一个 4000 token 的指令文件，AI 每一轮都要读一遍。砍到 1500，成本复利式下降。</p></div>
+      <div class="card"><span class="badge err">最危险</span><h3>自相矛盾</h3><p>“都要用 X” 紧挨着 “别用 X”，AI 只能猜。输出忽左忽右，还极难排查。</p></div>
+      <div class="card"><span class="badge warn">慢性稀释</span><h3>重复规则</h3><p>同一条规则写三遍，占用上下文却不增加任何信号。</p></div>
+      <div class="card"><span class="badge warn">低级尴尬</span><h3>残留占位符</h3><p>TODO、{{YOUR_NAME}} 忘了改，发出去既难看又可能直接把模板跑崩。</p></div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <h2>在线试用</h2>
+    <p class="sub">不用装任何东西。左边编辑，右边实时看它挑出什么毛病（浏览器内运行，内容不上传）。</p>
+    <div class="demo">
+      <div class="demo-bar"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:var(--err);display:inline-block"></span><span class="dot" style="width:9px;height:9px;border-radius:50%;background:var(--warn);display:inline-block"></span><span class="dot" style="width:9px;height:9px;border-radius:50%;background:var(--accent2);display:inline-block"></span><span>agents.md — 在线检测器</span></div>
+      <div class="demo-body">
+        <div class="pane">
+          <label>输入你的指令文件</label>
+          <textarea id="src"># AGENTS.md
+- Always use HTTPS for all requests
+- Never use HTTPS for all requests
+- 必须保留所有技术细节
+- 一定要保留所有技术细节
+- You should try to maybe consider being concise
+- TODO: fill in this section
+- Copy to &lt;your_path&gt; then set {{YOUR_NAME}}
+</textarea>
+          <button class="run" id="run">▶ 检测</button>
+        </div>
+        <div class="pane">
+          <label>检测结果</label>
+          <div class="score" id="score"><b>—</b> / 100</div>
+          <div class="out" id="out">点击「检测」开始…</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <h2>工具矩阵</h2>
+    <p class="sub">两个零依赖 CLI，覆盖指令文件的“体检”和“版本对比”。</p>
+    <div class="matrix">
+      <div class="tool">
+        <h3>context-lint</h3>
+        <div class="tag">v0.2.0 · 体检单个文件</div>
+        <ul>
+          <li>6 类检测：矛盾 / 重复 / 弱化 / 占位符 / 超预算 / 过长行</li>
+          <li>中英双语输出（<span class="mono">--lang en</span>）</li>
+          <li>配置文件 <span class="mono">.contextlintrc</span></li>
+          <li>table / json / md 三种报告，可接 CI</li>
+        </ul>
+        <a href="https://github.com/Liuxiao-0704/context-lint">查看仓库 →</a>
+      </div>
+      <div class="tool">
+        <h3>context-diff</h3>
+        <div class="tag">v0.1.0 · 对比两个版本</div>
+        <ul>
+          <li>规则级增删统计（非原始行 diff）</li>
+          <li>token 涨跌量化，改一版涨了多少一目了然</li>
+          <li>揪出编辑时引入的重复废话</li>
+          <li><span class="mono">--strict</span> 挡住膨胀超 20% 的改动</li>
+        </ul>
+        <a href="https://github.com/Liuxiao-0704/context-diff">查看仓库 →</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>安装使用</h2>
+    <p class="sub">Python 3.9+，零第三方依赖，装完即用。</p>
+    <pre><code>git clone https://github.com/Liuxiao-0704/context-lint.git
+cd context-lint
+python context-lint.py AGENTS.md --format table --lang zh
+
+# 强制预算，超限就报错（适合 CI）
+python context-lint.py . -r --only-instructions --budget 2000 --strict</code></pre>
+  </section>
+
+  <section id="sponsor" class="sponsor">
+    <h2>支持这个项目</h2>
+    <p class="sub">如果它帮你省了 token，可以考虑赞助维护。也欢迎在 README 顶部投放赞助位——这里聚集的是付费意愿强的开发者。</p>
+    <a class="btn primary" href="https://github.com/sponsors/Liuxiao-0704">GitHub Sponsors →</a>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">MIT License · Built with zero dependencies · <a href="https://github.com/Liuxiao-0704">@Liuxiao-0704</a></div>
+</footer>
+
+<script>
+(function(){
+  var AFF=/\b(always|must|do|use|ensure|keep|include|require|should)\b/i;
+  var NEG=/\b(never|don't|do not|must not|avoid|forbid|prohibit|ban|no )\b/i;
+  var AFF_CN=/(必须|一定要|总是|始终|务必|应当|需要)/;
+  var NEG_CN=/(禁止|不要|不可|不得|切勿|绝不能|千万别)/;
+  var WEAK=/\b(try to|maybe|might|perhaps|consider|somewhat|possibly|generally|usually|ideally|preferably|if possible|when possible|feel free)\b/i;
+  var WEAK_CN=/(尽量|可能|也许|或许|考虑|一般|通常|最好|建议)/;
+  var PH=/(TODO|FIXME|TBD|PLACEHOLDER)|\{\{[^}]{0,60}\}\}|【\s*(待填|待补|TODO|占位)\s*】|<(?:your[_-]|insert[_-]|replace[_-]|enter[_-])[a-z_-]*>|<\s*(?:your[ _-]*)?(?:name|path|file|filename|value|here|placeholder|xxx|arg|param|variable|input)\s*>/i;
+  function norm(s){return s.toLowerCase().replace(/[\s`*_>#\-]+/g,' ').replace(/[^\w\u4e00-\u9fff ]/g,'').trim()}
+  function sim(a,b){if(!a||!b)return 0;if(a===b)return 1;
+    // LCS-based ratio
+    var m=a.length,n=b.length,dp=Array.from({length:m+1},()=>new Uint16Array(n+1));
+    for(var i=1;i<=m;i++)for(var j=1;j<=n;j++)dp[i][j]=a[i-1]===b[j-1]?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);
+    return 2*dp[m][n]/(m+n)}
+  function pol(t){if(NEG.test(t)||NEG_CN.test(t))return -1;if(AFF.test(t)||AFF_CN.test(t))return 1;return 0}
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+  document.getElementById('run').addEventListener('click',function(){
+    var text=document.getElementById('src').value;
+    var lines=text.split(/\n/);
+    var rules=[],findings=[],penalty=0;
+    function add(sev,line,msg){findings.push({sev:sev,line:line,msg:msg});penalty+=sev==='error'?15:(sev==='warning'?6:1)}
+    lines.forEach(function(raw,idx){
+      var i=idx+1,s=raw.trim();if(!s)return;
+      var isRule=/^\s*(?:[-*+]\s+|\d+[.)]\s+|•\s+)/.test(raw)||AFF.test(s)||NEG.test(s)||AFF_CN.test(s)||NEG_CN.test(s);
+      if(isRule&&norm(s).length>=4)rules.push({line:i,text:s,n:norm(s),p:pol(s)});
+      var w=WEAK.exec(s)||WEAK_CN.exec(s);if(w)add('warning',i,'弱化措辞 “'+w[0]+'” 会削弱指令约束力');
+      var ph=PH.exec(s);if(ph)add('error',i,'残留占位符 “'+ph[0]+'”');
+      if(s.length>240)add('warning',i,'单行 '+s.length+' 字符，建议拆分');
+    });
+    for(var a=0;a<rules.length;a++)for(var b=a+1;b<rules.length;b++){
+      var ra=rules[a],rb=rules[b];
+      if(ra.p*rb.p===-1)continue;
+      if(ra.n===rb.n||sim(ra.n,rb.n)>=0.72)add('warning',rb.line,'与第 '+ra.line+' 行规则重复/高度相似');
+    }
+    for(var a2=0;a2<rules.length;a2++)for(var b2=a2+1;b2<rules.length;b2++){
+      var x=rules[a2],y=rules[b2];
+      if(x.p===0||y.p===0||x.p*y.p!==-1)continue;
+      if(sim(norm(x.text),norm(y.text))>=0.45)add('error',y.line,'与第 '+x.line+' 行指令可能矛盾（肯定 vs 否定）');
+    }
+    var score=Math.max(0,100-penalty);
+    var errs=findings.filter(function(f){return f.sev==='error'}).length;
+    var warns=findings.filter(function(f){return f.sev==='warning'}).length;
+    document.getElementById('score').innerHTML='<b>'+score+'</b> / 100 &nbsp;·&nbsp; '+errs+' 错误 / '+warns+' 警告';
+    findings.sort(function(p,q){return p.line-q.line});
+    var out='';
+    if(!findings.length){out='<span class="f-ok">OK - 未发现问题</span>'}
+    else findings.forEach(function(f){
+      var c=f.sev==='error'?'f-error':'f-warn';
+      var icon=f.sev==='error'?'X':'!';
+      out+='['+icon+'] L'+f.line+' <span class="'+c+'">'+esc(f.msg)+'</span>\n';
+    });
+    document.getElementById('out').innerHTML=out;
+  });
+})();
+</script>
+</body>
+</html>
