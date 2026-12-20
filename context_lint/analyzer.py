@@ -64,8 +64,10 @@ class Finding:
     kind: str
     severity: str          # error | warning | info
     line: int
-    message: str
+    template: str          # i18n message key
+    params: dict = field(default_factory=dict)
     snippet: str = ""
+    message: str = ""      # resolved zh message (set by factory)
 
     def as_dict(self) -> dict:
         return {
@@ -75,6 +77,21 @@ class Finding:
             "message": self.message,
             "snippet": self.snippet.strip()[:160],
         }
+
+
+def _finding(kind: str, severity: str, lineno: int, snippet: str,
+             lang: str = "zh", **params) -> Finding:
+    """Build a Finding with both a stable template key and a resolved zh message."""
+    from .i18n import t
+    return Finding(
+        kind=kind,
+        severity=severity,
+        line=lineno,
+        template=kind,
+        params=params,
+        snippet=snippet,
+        message=t(kind, "zh", **params),
+    )
 
 
 @dataclass
@@ -172,8 +189,13 @@ def collect_files(paths: Iterable[str], recursive: bool = False,
     return uniq
 
 
-def analyze_file(path: Path, budget: int | None = None) -> FileReport:
+def analyze_file(path: Path, budget: int | None = None,
+                 config: dict | None = None) -> FileReport:
     """Analyze a single file and return a structured report."""
+    config = config or {}
+    ignore = set(config.get("ignore", []) or [])
+    long_line_max = config.get("long_line", 240)
+    similarity = config.get("similarity", 0.72)
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
@@ -204,10 +226,8 @@ def analyze_file(path: Path, budget: int | None = None) -> FileReport:
         if WEAK_WORDS.search(stripped) or CJK_WEAK.search(stripped):
             if i not in seen_weak:
                 m = WEAK_WORDS.search(stripped) or CJK_WEAK.search(stripped)
-                rep.findings.append(Finding(
-                    "weak_language", "warning", i,
-                    f"弱化措辞 “{m.group(0)}” 会削弱指令约束力",
-                    stripped,
+                rep.findings.append(_finding(
+                    "weak_language", "warning", i, stripped, word=m.group(0),
                 ))
                 seen_weak.add(i)
 
@@ -215,9 +235,14 @@ def analyze_file(path: Path, budget: int | None = None) -> FileReport:
         for m in PLACEHOLDER.finditer(stripped):
             if m.group(0).lower() in ("<p>", "<br>"):
                 continue
-            rep.findings.append(Finding(
-                "placeholder", "error", i,
-                f"残留占位符 “{m.group(0)}”", stripped,
+            rep.findings.append(_finding(
+                "placeholder", "error", i, stripped, word=m.group(0),
+            ))
+
+        # Overlong single line
+        if len(stripped) > long_line_max:
+            rep.findings.append(_finding(
+                "long_line", "warning", i, stripped[:120], chars=len(stripped),
             ))
 
     rep.rules = len(rules)
@@ -241,14 +266,13 @@ def analyze_file(path: Path, budget: int | None = None) -> FileReport:
             lb, nb = rules[b]
             if pol[a] * pol[b] == -1:  # one affirmative, one negative
                 continue
-            if na == nb or _similar(na, nb) >= 0.72:
+            if na == nb or _similar(na, nb) >= similarity:
                 if (la, lb) in reported:
                     continue
                 reported.add((la, lb))
-                rep.findings.append(Finding(
+                rep.findings.append(_finding(
                     "duplicate_rule", "warning", lb,
-                    f"与第 {la} 行规则重复/高度相似",
-                    raw_rules[b][1] if b < len(raw_rules) else nb,
+                    raw_rules[b][1] if b < len(raw_rules) else nb, line=la,
                 ))
 
     # Contradictory directives: same subject, one affirmative one negative.
@@ -261,19 +285,20 @@ def analyze_file(path: Path, budget: int | None = None) -> FileReport:
             if pol[b] == 0 or pol[a] * pol[b] != -1:
                 continue
             if _similar(_norm(ta), _norm(tb)) >= 0.45:
-                rep.findings.append(Finding(
-                    "contradiction", "error", lb,
-                    f"与第 {la} 行指令可能矛盾（肯定 vs 否定）",
-                    tb,
+                rep.findings.append(_finding(
+                    "contradiction", "error", lb, tb, line=la,
                 ))
 
     # Budget check
     if budget is not None and rep.tokens > budget:
-        rep.findings.append(Finding(
-            "over_budget", "error", 1,
-            f"估算 {rep.tokens} tokens 超出预算 {budget}（超 {rep.tokens - budget}）",
-            "",
+        rep.findings.append(_finding(
+            "over_budget", "error", 1, "",
+            tokens=rep.tokens, budget=budget, over=rep.tokens - budget,
         ))
+
+    # Drop ignored kinds
+    if ignore:
+        rep.findings = [f for f in rep.findings if f.kind not in ignore]
 
     rep.findings.sort(key=lambda f: (f.line, f.severity))
     return rep
@@ -281,7 +306,8 @@ def analyze_file(path: Path, budget: int | None = None) -> FileReport:
 
 def analyze(paths: Iterable[str], recursive: bool = False,
             only_instructions: bool = False,
-            budget: int | None = None) -> list[FileReport]:
+            budget: int | None = None,
+            config: dict | None = None) -> list[FileReport]:
     files = collect_files(paths, recursive=recursive,
                           only_instructions=only_instructions)
-    return [analyze_file(f, budget=budget) for f in files]
+    return [analyze_file(f, budget=budget, config=config) for f in files]
