@@ -36,6 +36,10 @@
   .cmd{display:inline-block;background:var(--code);border:1px solid var(--line);border-radius:8px;
     padding:10px 16px;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--accent2);margin-top:18px}
   section{padding:44px 0;border-top:1px solid var(--line)}
+  /* demo video */
+  .video-wrap{margin:38px auto 0;max-width:980px}
+  .video-wrap video{width:100%;border:1px solid var(--line);border-radius:12px;display:block;background:#0d1117}
+  .video-cap{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
   h2{font-size:26px;margin:0 0 8px;letter-spacing:-.5px}
   .sub{color:var(--muted);margin:0 0 26px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
@@ -83,7 +87,7 @@
 <header>
   <div class="wrap">
     <div class="brand"><span class="dot"></span> context-lint</div>
-    <nav><a href="#demo">在线试用</a><a href="#tools">工具矩阵</a><a href="#install">安装</a><a href="#sponsor">支持</a></nav>
+    <nav><a href="#video">演示视频</a><a href="#demo">在线试用</a><a href="#tools">工具矩阵</a><a href="#install">安装</a><a href="#sponsor">支持</a></nav>
   </div>
 </header>
 
@@ -97,6 +101,18 @@
     </div>
     <div class="cmd">git clone https://github.com/Liuxiao-0704/context-lint.git</div>
   </div>
+
+  <section id="video">
+    <h2>功能演示</h2>
+    <p class="sub">63 秒看懂两个工具能做什么。</p>
+    <div class="video-wrap">
+      <video controls preload="metadata" playsinline poster="">
+        <source src="context-tools-demo.mp4" type="video/mp4">
+        你的浏览器不支持视频播放，请<a href="context-tools-demo.mp4">下载观看</a>。
+      </video>
+      <div class="video-cap">context-lint + context-diff 功能演示 · 1080P · 63 秒</div>
+    </div>
+  </section>
 
   <section id="why">
     <h2>为什么需要它</h2>
